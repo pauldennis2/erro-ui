@@ -242,7 +242,7 @@ end
 
 --- Groups entries for display.
 --- @param state table the player's state: mode, search, translations, types, assigned
---- @return table[] groups each { key, caption, entries, jumps, custom_id? }; jumps are the group's planet surfaces
+--- @return table[] groups each { key, caption, entries, jumps, planet?, custom_id? }; jumps are the group's planet surfaces
 --- @return table[] unlisted platforms that cannot be shown by planet
 function M.groups(entries, state)
   local translations = state.translations
@@ -270,7 +270,9 @@ function M.groups(entries, state)
     if system then
       return group_for("system-" .. system[1], system_caption(system), "1" .. planet_sort(system[1]))
     end
-    return group_for("planet-" .. planet, location_caption(planet), "1" .. planet_sort(planet))
+    local group = group_for("planet-" .. planet, location_caption(planet), "1" .. planet_sort(planet))
+    group.planet = planet
+    return group
   end
 
   if by_type then

@@ -77,7 +77,9 @@ local function power_line(entity, prototype)
   if usage <= 0 then return end -- generators and the like
   local watts = 60 * (usage * math.max(0.2, 1 + entity.consumption_bonus) + (entity.electric_drain or 0))
   local satisfaction = math.min(1, entity.energy / buffer)
-  return { "", "[img=utility/electricity_icon] ", percent(satisfaction), " · ", number(watts) .. "W" }
+  -- The game's "Consumes electricity" bolt, or its red power alert when there is not enough.
+  local icon = satisfaction < 0.995 and "utility/electricity_icon" or "tooltip-category-electricity"
+  return { "", "[img=" .. icon .. "] ", percent(satisfaction), " · ", number(watts) .. "W" }
 end
 
 local function health_line(entity)

@@ -83,6 +83,11 @@ local function small_button(parent, sprite, tooltip, tags)
   })
 end
 
+--- The game's own planet tooltip, which planet_tooltips.lua shortens.
+local function planet_tooltip(planet)
+  return planet and { type = "space-location", name = planet } or nil
+end
+
 local function add_name_editor(header, state)
   local field = header.add({
     type = "textfield", text = state.edit_text, icon_selector = true, tags = { erro_ui = "edit_type" },
@@ -108,6 +113,7 @@ local function add_group(state, group, collapsed)
     local toggle = header.add({
       type = "button", style = "list_box_item",
       caption = { "", collapsed and "▶ " or "▼ ", group.caption, " (" .. #group.entries .. ")" },
+      elem_tooltip = planet_tooltip(group.planet),
       tags = { erro_ui = "group", key = group.key },
     })
     toggle.style.horizontally_stretchable = true
@@ -136,7 +142,9 @@ local function add_group(state, group, collapsed)
     row.style.left_padding = 16
     local button = row.add({
       type = "button", style = "list_box_item", caption = entry.caption,
-      tooltip = movable and { "", entry.caption, "\n", { "erro-ui.pick-up-hint" } } or entry.caption,
+      -- A platform's name can be cut off in the list, so its tooltip repeats it in full.
+      tooltip = not entry.planet and entry.caption or nil,
+      elem_tooltip = planet_tooltip(entry.planet),
       -- Rows without a surface yet can still be moved between types.
       tags = { erro_ui = "row", surface_index = entry.surface_index, id = entry.id, key = group.key },
       mouse_button_filter = movable and { "left", "right" } or { "left" },

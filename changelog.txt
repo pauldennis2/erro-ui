@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.5.0
+Date: 2026-12-31
+  Features:
+    - Shorter planet tooltips: only what is unusual about a planet gets a line, such as very high
+      gravity or freezing. Solar power, day length, evolution and contents are still always shown.
+      Factoriopedia still lists every property.
+  Changes:
+    - Grouped list: pointing at a planet shows its tooltip. Rows no longer repeat the right-click hint;
+      it is on the "+ New type" button.
+    - Info card: the power line has the yellow electricity icon. The red one only appears when power
+      is short.
+---------------------------------------------------------------------------------------------------
 Version: 0.4.0
 Date: 2026-12-31
   Features:
