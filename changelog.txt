@@ -1,0 +1,23 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.3.0
+Date: 2026-12-30
+  Features:
+    - Apia and Carnova share one group in the "By planet" view, with a button for each planet.
+    - "By planet" lists a platform under every planet in its name, not just the first.
+  Changes:
+    - One labelled button collapses or expands everything, instead of two icons in the title bar.
+---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-30
+  Features:
+    - Custom types: create, rename and delete your own types in the "By type" view. Right-click
+      rows to pick them up, then click a type to move them there.
+    - With Factorissimo, a checkbox to show factory floors under their planets.
+  Changes:
+    - "By planet" lists a platform only if its name has a planet's icon or full name. The planet is
+      no longer guessed from the schedule. A line under the list counts the platforms left out.
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 2026-12-30
+  Features:
+    - Prototype: grouped surface list for remote view, by planet or by type, with search.
