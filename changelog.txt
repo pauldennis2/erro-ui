@@ -1,4 +1,34 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.7.0
+Date: 2026-12-31
+  Features:
+    - Settings to turn concise tooltips (the info card), concise planet tooltips and the grouped surface
+      list on or off. The planet tooltip setting needs a restart.
+  Changes:
+    - Info card: containers and vehicles show slots used and their contents. Tanks, pipes and pumps show
+      their fluid.
+    - Info card: belts show their speed, status and contents.
+    - Info card: roboports show the network's available robots, and the robots and repair packs inside.
+    - Info card: machines show the beacons affecting them, and stats that other mods add, such as Rigor.
+    - Info card: items on the ground show which item it is.
+    - Info card: machines show their crafting speed, as the game's tooltip does, instead of crafts per
+      second, which repeated the output line.
+    - Info card: mining drills list each expected resource and how much of it is left.
+    - Info card: power poles, power switches, accumulators and anything that makes electricity show the
+      network's satisfaction, production and accumulator charge. Steam engines and turbines
+      also show their own output.
+    - Info card: power shows how much modules and beacons raise or lower it.
+---------------------------------------------------------------------------------------------------
+Version: 0.6.0
+Date: 2026-12-31
+  Features:
+    - Planet report (prototype): one row per planet, worst first, with science production and stock,
+      rocket silos and their missing parts, and buildings lost to enemies. Click a planet for landing
+      pad requests, best modules, losses, factory size and evolution. ALT + P or the shortcut bar.
+    - Science that is used on the planet that makes it, by labs or by other recipes, is judged by the
+      stock on that planet instead of being reported as not shipped.
+    - Player setting for whether the base game's science packs are shipped when made on other planets.
+---------------------------------------------------------------------------------------------------
 Version: 0.5.0
 Date: 2026-12-31
   Features:

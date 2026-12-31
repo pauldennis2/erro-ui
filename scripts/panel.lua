@@ -1,5 +1,6 @@
 -- Builds and updates the panel. All GUI elements carry tags = { erro_ui = <action>, ... }.
 local model = require("scripts.model")
+local options = require("scripts.options")
 
 local P = {}
 
@@ -281,21 +282,21 @@ local function build(player)
   search.style.horizontally_stretchable = true
   search.style.maximal_width = 0
 
-  local options = frame.add({ type = "flow", direction = "horizontal" })
-  options.style.vertical_align = "center"
+  local controls = frame.add({ type = "flow", direction = "horizontal" })
+  controls.style.vertical_align = "center"
   if script.active_mods["factorissimo-2-notnotmelon"] then
-    options.add({
+    controls.add({
       type = "checkbox", state = state.show_factories, caption = { "erro-ui.show-factories" },
       tags = { erro_ui = "show_factories" },
     })
   end
-  options.add({ type = "empty-widget" }).style.horizontally_stretchable = true
-  local toggle_all = options.add({
+  controls.add({ type = "empty-widget" }).style.horizontally_stretchable = true
+  local toggle_all = controls.add({
     type = "button", style = "mini_button_aligned_to_text_vertically_when_centered", tags = { erro_ui = "toggle_all" },
   })
   toggle_all.style.width = 96
   toggle_all.style.height = 24
-  local new_type = options.add({
+  local new_type = controls.add({
     type = "button", style = "mini_button_aligned_to_text_vertically_when_centered",
     caption = { "erro-ui.new-type" }, tooltip = { "erro-ui.new-type-tooltip" }, tags = { erro_ui = "new_type" },
   })
@@ -345,7 +346,8 @@ end
 function P.sync(player)
   local state = P.state(player)
   local remote_view = in_remote_view(player)
-  local show = remote_view and state.grouped
+  local enabled = options.grouped_list(player)
+  local show = remote_view and enabled and state.grouped
 
   -- Only ever hidden while the panel is up, so a save made outside remote view is clean
   -- if this mod is later removed.
@@ -366,9 +368,10 @@ function P.sync(player)
     state.refs = nil
     state.held = {}
     state.editing = nil
-    if remote_view and not screen[STUB] then
+    local want_stub = remote_view and enabled
+    if want_stub and not screen[STUB] then
       build_stub(player)
-    elseif not remote_view and screen[STUB] then
+    elseif not want_stub and screen[STUB] then
       screen[STUB].destroy()
     end
   end

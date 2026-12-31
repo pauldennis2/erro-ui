@@ -1,6 +1,6 @@
 # ErroUI
 
-A Factorio mod that improves parts of the interface that get crowded in big, heavily modded games. It currently does three things: groups the surface list in remote view, shows a short info card for whatever you point at, and trims planet tooltips.
+A Factorio mod that improves parts of the interface that get crowded in big, heavily modded games. It currently does four things: groups the surface list in remote view, shows a short info card for whatever you point at, trims planet tooltips, and adds a planet report.
 
 Requires Factorio 2.1 and Space Age. This is an early version, and some of the grouping rules can't be changed in game yet.
 
@@ -25,12 +25,20 @@ A compact alternative to the vanilla entity tooltip, shown in the bottom right c
 
 - Name and quality
 - Status, such as "Target full" or "No power"
-- Power satisfaction and maximum consumption
+- Power satisfaction, maximum consumption, and how much modules and beacons change it
 - Health, only when damaged
 - Speed, productivity and quality bonuses
-- **Mining drills:** output per second, resource drain, and ore left in the ground or fluid yield
-- **Assemblers and furnaces:** output per second for the current recipe
+- **Mining drills:** output per second, resource drain, and each expected resource with the amount left or its yield
+- **Assemblers and furnaces:** output per second for the current recipe, and crafting speed
 - **Ore patches and accumulators:** amount left, and charge
+- **Containers and vehicles:** slots used, and contents with the most first
+- **Tanks, pipes and pumps:** which fluid is inside, and how much
+- **Belts:** status, speed and contents
+- **Roboports:** available and total robots in the network, and the robots and repair packs inside
+- **Power poles, switches, accumulators, solar panels and generators:** the network's satisfaction, production and accumulator charge. Steam engines and turbines also show their own output.
+- **Beacons:** how many of each kind affect a machine
+- **Stats added by other mods**, such as Rigor
+- **Items on the ground:** which item it is, and how many
 
 Output rates are what the machine makes when running at full speed, not a measurement of what it's doing now.
 
@@ -54,11 +62,40 @@ Planet mods add a line to the tooltip of every planet, even when it only matters
 
 Solar power, day length, evolution factor and contents are always shown. Pressure and magnetic field are left out. Factoriopedia still lists every property, and recipes and buildings still show which surface conditions they need.
 
+## Planet report
+
+An early prototype. One row per planet, with the ones that need attention at the top:
+
+- **Science:** whether each pack is being made, full or stalled, and how many are in stock where they are needed.
+  - Packs are expected to be shipped to a planet you choose (Nauvis by default). A pack that is full here but under 10,000 there is marked as not being shipped.
+  - Packs used on the planet that makes them are judged by the stock there. That covers packs that a lab on the planet holds, that a recipe on the planet uses up, or that only go into a special lab found there.
+  - The base game's own packs (automation, logistic and so on) are expected to stay on the planet that makes them. If you do ship them, turn on "Base game science is shipped" in the mod settings, under Per player.
+- **Rocket silos:** how many are ready, and which rocket parts are missing. A part is missing if the silo lacks it and the planet's robot networks hold 5 or fewer.
+- **Threat:** buildings destroyed in the last hour, and whether anything is under attack now.
+
+Click a planet for its least filled landing pad requests, best modules, what was destroyed, factory size and evolution.
+
+Stock counts what is in robot networks and landing pads, not on belts or in ordinary chests. Factorissimo floors count towards their planet.
+
+The report is read once when you open or refresh it, one surface per tick. It costs nothing while closed.
+
+## Settings
+
+In **Settings > Mod settings**:
+
+| Setting | Tab | What it turns on or off |
+|---|---|---|
+| Concise tooltips | Per player | The info card |
+| Grouped surface list | Per player | The grouped list in remote view |
+| Base game science is shipped | Per player | See [Planet report](#planet-report) |
+| Concise planet tooltips | Startup | The shorter planet tooltips. Needs a restart. |
+
 ## Controls
 
 | Default key | Action |
 |---|---|
 | Ctrl + Shift + M | Switch between the grouped and vanilla surface lists |
 | Ctrl + Shift + I | Turn the info card on or off |
+| Alt + P | Open or close the planet report |
 
-Both can be changed in Factorio's control settings.
+These can be changed in Factorio's control settings.

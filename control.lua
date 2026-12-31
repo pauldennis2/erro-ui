@@ -1,7 +1,9 @@
 local config = require("scripts.config")
 local model = require("scripts.model")
+local options = require("scripts.options")
 local panel = require("scripts.panel")
 local card = require("scripts.card")
+local report_panel = require("scripts.report_panel")
 
 -- Planet names in the player's language, so "Station <planet>" can be matched to a planet and searched.
 local function request_translations(player)
@@ -26,11 +28,13 @@ local function setup()
     request_translations(player)
     panel.reset(player)
     card.reset(player)
+    report_panel.close(player)
   end
 end
 
 script.on_init(setup)
 script.on_configuration_changed(setup)
+script.on_load(report_panel.resume)
 
 local function with_player(handler)
   return function(event)
@@ -61,6 +65,7 @@ script.on_event(defines.events.on_player_removed, function(event)
   storage.players[event.player_index] = nil
   storage.open[event.player_index] = nil
   card.forget(event.player_index)
+  report_panel.forget(event.player_index)
 end)
 
 script.on_event({
@@ -243,6 +248,10 @@ function actions.mode(player, tags)
 end
 
 function actions.toggle_grouped(player)
+  if not options.grouped_list(player) then
+    player.create_local_flying_text({ text = { "erro-ui.off-in-settings" }, create_at_cursor = true })
+    return
+  end
   local state = panel.state(player)
   state.grouped = not state.grouped
   panel.sync(player)
@@ -250,6 +259,22 @@ end
 
 function actions.toggle_card(player)
   card.toggle(player)
+end
+
+function actions.report_toggle(player)
+  report_panel.toggle(player)
+end
+
+function actions.report_refresh(player)
+  report_panel.refresh(player)
+end
+
+function actions.report_details(player, tags)
+  report_panel.toggle_details(player, tags.planet)
+end
+
+function actions.report_compare(player, tags, event)
+  report_panel.compare(player, tags.names[event.element.selected_index])
 end
 
 function actions.search(player, _, event)
@@ -270,15 +295,28 @@ local function handle_gui(event_names, wanted)
 end
 
 local is_text = { search = true, edit_type = true }
-handle_gui(defines.events.on_gui_click, function(action)
-  return not is_text[action] and action ~= "show_factories"
-end)
+-- Actions of elements that have their own event; a click on those does nothing by itself.
+local not_clicks = { search = true, edit_type = true, show_factories = true, report_compare = true }
+handle_gui(defines.events.on_gui_click, function(action) return not not_clicks[action] end)
 handle_gui(defines.events.on_gui_text_changed, function(action) return is_text[action] end)
 handle_gui(defines.events.on_gui_checked_state_changed, function(action) return action == "show_factories" end)
+handle_gui(defines.events.on_gui_selection_state_changed, function(action) return action == "report_compare" end)
+script.on_event(defines.events.on_gui_closed, with_player(report_panel.on_gui_closed))
 
 script.on_event(defines.events.on_gui_confirmed, with_player(function(player, event)
   if event.element.tags.erro_ui == "edit_type" then actions.save_type(player) end
 end))
+
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+  local player = event.player_index and game.get_player(event.player_index)
+  if not player then return end
+  if event.setting == "erro-ui-info-card" then
+    card.setting_changed(player)
+  elseif event.setting == "erro-ui-grouped-list" then
+    panel.state(player).grouped = true
+    panel.sync(player)
+  end
+end)
 
 script.on_event("erro-ui-toggle", with_player(actions.toggle_grouped))
 
@@ -288,6 +326,12 @@ script.on_nth_tick(config.card_refresh_ticks, card.refresh_all)
 if prototypes.custom_input["erro-ui-toggle-card"] then
   script.on_event("erro-ui-toggle-card", with_player(actions.toggle_card))
 end
+if prototypes.custom_input["erro-ui-report"] then
+  script.on_event("erro-ui-report", with_player(actions.report_toggle))
+end
+script.on_event(defines.events.on_lua_shortcut, with_player(function(player, event)
+  if event.prototype_name == "erro-ui-report" then report_panel.toggle(player) end
+end))
 
 -- For tests and other mods: run the same action a click would.
 remote.add_interface("erro-ui", {

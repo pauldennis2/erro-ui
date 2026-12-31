@@ -1,12 +1,13 @@
 -- The info card: a short summary of the entity under the cursor, in the bottom right corner.
 local model = require("scripts.card_model")
+local options = require("scripts.options")
 
 local C = {}
 
 local FRAME = "erro_ui_card"
 local WIDTH = 256 -- same as the vanilla right-hand column
 
---- Fields: off (player hid the card), refs (GUI elements), cache (see model.describe), showing
+--- Fields: off (player hid the card with the hotkey), refs (GUI elements), cache (see model.describe), showing
 local function state_of(player)
   storage.cards = storage.cards or {}
   local state = storage.cards[player.index]
@@ -65,7 +66,7 @@ end
 
 local function draw(player, state)
   local entity = player.selected
-  if state.off or not (entity and entity.valid) then return hide(state) end
+  if state.off or not options.card(player) or not (entity and entity.valid) then return hide(state) end
   if not (state.refs and state.refs.frame.valid) then state.refs = build(player) end
   local refs = state.refs
   state.cache = state.cache or {}
@@ -97,7 +98,18 @@ function C.refresh_all()
   end
 end
 
+--- The setting that turns the card on or off changed. Turning it on also undoes the hotkey.
+function C.setting_changed(player)
+  local state = state_of(player)
+  state.off = nil
+  draw(player, state)
+end
+
 function C.toggle(player)
+  if not options.card(player) then
+    player.create_local_flying_text({ text = { "erro-ui.off-in-settings" }, create_at_cursor = true })
+    return
+  end
   local state = state_of(player)
   state.off = not state.off or nil
   draw(player, state)

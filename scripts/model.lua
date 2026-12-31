@@ -44,6 +44,17 @@ local function parent_planet(name)
   end
 end
 
+--- The planet a surface is reported under: itself, or the planet a factory floor or hidden
+--- sub-surface belongs to. Nil for platforms and surfaces that belong to no planet.
+function M.home_planet(surface)
+  local name = surface.name
+  if surface.platform or is_never_listed(name) then return nil end
+  if is_factory_floor(name) then name = name:gsub(config.factory_pattern, "") end
+  local planet = game.planets[name]
+  if planet and not planet.prototype.hidden then return name end
+  return parent_planet(name)
+end
+
 --- Every name a player might write for a space location, as { label, planet }, longest first.
 function M.build_lookup(translations)
   local planets = {}

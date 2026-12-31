@@ -16,4 +16,18 @@ return {
   refresh_ticks = 60,
   -- How often the info card updates its numbers while you point at something, in ticks.
   card_refresh_ticks = 15,
+  report = {
+    -- A science pack is well stocked from this many on the planet it is compared with.
+    enough_science = 10000,
+    -- The same, for packs that are used somewhere else, such as on the planet that makes them.
+    enough_local = 1000,
+    -- A rocket part counts as missing if the robot network has this many or fewer.
+    part_available = 5,
+    -- Buildings lost in the last hour.
+    threat_medium = 20,
+    threat_high = 100,
+    -- How much each cell shows before the details are opened.
+    science_lines = 3,
+    request_lines = 3,
+  },
 }
