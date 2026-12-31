@@ -14,4 +14,6 @@ return {
   systems = { { "apia", "carnova" } },
   -- How often an open panel checks for changes, in ticks.
   refresh_ticks = 60,
+  -- How often the info card updates its numbers while you point at something, in ticks.
+  card_refresh_ticks = 15,
 }

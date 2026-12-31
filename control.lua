@@ -1,6 +1,7 @@
 local config = require("scripts.config")
 local model = require("scripts.model")
 local panel = require("scripts.panel")
+local card = require("scripts.card")
 
 -- Planet names in the player's language, so "Station <planet>" can be matched to a planet and searched.
 local function request_translations(player)
@@ -24,6 +25,7 @@ local function setup()
     panel.upgrade_state(player)
     request_translations(player)
     panel.reset(player)
+    card.reset(player)
   end
 end
 
@@ -58,6 +60,7 @@ end))
 script.on_event(defines.events.on_player_removed, function(event)
   storage.players[event.player_index] = nil
   storage.open[event.player_index] = nil
+  card.forget(event.player_index)
 end)
 
 script.on_event({
@@ -69,7 +72,10 @@ script.on_event({
 script.on_event({
   defines.events.on_player_display_resolution_changed,
   defines.events.on_player_display_scale_changed,
-}, with_player(panel.fit_to_screen))
+}, with_player(function(player)
+  panel.fit_to_screen(player)
+  card.fit_to_screen(player)
+end))
 
 script.on_event(defines.events.on_surface_deleted, function(event)
   for _, state in pairs(storage.players) do
@@ -242,6 +248,10 @@ function actions.toggle_grouped(player)
   panel.sync(player)
 end
 
+function actions.toggle_card(player)
+  card.toggle(player)
+end
+
 function actions.search(player, _, event)
   panel.state(player).search = event.text or ""
   panel.refresh(player, true)
@@ -271,6 +281,13 @@ script.on_event(defines.events.on_gui_confirmed, with_player(function(player, ev
 end))
 
 script.on_event("erro-ui-toggle", with_player(actions.toggle_grouped))
+
+script.on_event(defines.events.on_selected_entity_changed, with_player(card.selection_changed))
+script.on_nth_tick(config.card_refresh_ticks, card.refresh_all)
+-- Missing if the mod was updated on disk while the game was running.
+if prototypes.custom_input["erro-ui-toggle-card"] then
+  script.on_event("erro-ui-toggle-card", with_player(actions.toggle_card))
+end
 
 -- For tests and other mods: run the same action a click would.
 remote.add_interface("erro-ui", {

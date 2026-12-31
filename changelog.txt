@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.4.0
+Date: 2026-12-31
+  Features:
+    - Info card: a short summary of whatever you point at, in the bottom right corner. Shows status,
+      power, bonuses, damage, and output rates for mining drills and crafting machines.
+      CONTROL + SHIFT + I turns it on or off.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.0
 Date: 2026-12-30
   Features:
