@@ -16,6 +16,17 @@ return {
   refresh_ticks = 60,
   -- How often the info card updates its numbers while you point at something, in ticks.
   card_refresh_ticks = 15,
+  -- How often to check whether a delayed card is due, in ticks. Must differ from card_refresh_ticks.
+  card_delay_ticks = 4,
+  -- Sizes of the game's own right-hand column, before UI scale, from its style file. Mods can't measure it.
+  right_column = {
+    minimap = 244,
+    below_minimap = 100, -- current research and the row of buttons
+    pin = 28,
+    pins_border = 8,
+    most_pins = 10, -- the list scrolls beyond this
+    least_room = 300, -- with less than this left below the pins, the card goes in the corner instead
+  },
   report = {
     -- A science pack is well stocked from this many on the planet it is compared with.
     enough_science = 10000,

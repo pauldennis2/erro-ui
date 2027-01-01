@@ -21,7 +21,7 @@ The vanilla list is still needed for the space map and for deleting platforms. C
 
 ## Info card
 
-A compact alternative to the vanilla entity tooltip, shown in the bottom right corner. It only includes the lines that apply:
+A compact alternative to the vanilla entity tooltip, shown in the bottom right corner or under your pins. It only includes the lines that apply:
 
 - Name and quality
 - Status, such as "Target full" or "No power"
@@ -30,8 +30,13 @@ A compact alternative to the vanilla entity tooltip, shown in the bottom right c
 - Speed, productivity and quality bonuses
 - **Mining drills:** output per second, resource drain, and each expected resource with the amount left or its yield
 - **Assemblers and furnaces:** output per second for the current recipe, and crafting speed
+- **Labs:** research speed, and the science packs inside
+- **Combinators:** the signals coming in on each wire, and the signals going out
 - **Ore patches and accumulators:** amount left, and charge
 - **Containers and vehicles:** slots used, and contents with the most first
+- **Vehicles:** current and top speed, acceleration, fuel consumption and how long the fuel lasts, and shields and ammo for those that have them
+- **Locomotives:** everything the train is carrying
+- **Spidertrons:** their name, if you gave them one
 - **Tanks, pipes and pumps:** which fluid is inside, and how much
 - **Belts:** status, speed and contents
 - **Roboports:** available and total robots in the network, and the robots and repair packs inside
@@ -83,9 +88,12 @@ The report is read once when you open or refresh it, one surface per tick. It co
 
 In **Settings > Mod settings**:
 
-| Setting | Tab | What it turns on or off |
+| Setting | Tab | What it does |
 |---|---|---|
-| Concise tooltips | Per player | The info card |
+| Concise in-game tooltips (info card) | Per player | The info card |
+| Info card: position | Per player | Bottom right corner (default), or under your pins. In remote view, or with little room below the pins, it always uses the corner. |
+| Info card: move down by | Per player | Fine-tunes the position under your pins. Mods can't see exactly where the pin list ends. |
+| Info card: delay (seconds) | Per player | How long to point at something before the card appears. 0 by default. |
 | Grouped surface list | Per player | The grouped list in remote view |
 | Base game science is shipped | Per player | See [Planet report](#planet-report) |
 | Concise planet tooltips | Startup | The shorter planet tooltips. Needs a restart. |

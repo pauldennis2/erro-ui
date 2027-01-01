@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.7.1
+Date: 2026-12-31
+  Features:
+    - Info card: settings to show it under your pins instead of in the corner, and to delay it.
+  Changes:
+    - Info card: vehicles show their speed, shields, ammo and fuel. Cars, tanks and trains also show their
+      top speed, acceleration, fuel consumption and how long the fuel lasts.
+    - Info card: locomotives show everything the train is carrying.
+    - Info card: spidertrons show their name.
+    - Info card: labs show their research speed and the science packs inside.
+    - Info card: combinators show their input signals, by wire color, and their output signals.
+    - Renamed the "Concise tooltips" setting to "Concise in-game tooltips (info card)".
+---------------------------------------------------------------------------------------------------
 Version: 0.7.0
 Date: 2026-12-31
   Features:

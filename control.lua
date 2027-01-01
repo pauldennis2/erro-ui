@@ -310,8 +310,8 @@ end))
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   local player = event.player_index and game.get_player(event.player_index)
   if not player then return end
-  if event.setting == "erro-ui-info-card" then
-    card.setting_changed(player)
+  if event.setting == "erro-ui-info-card" or event.setting:find("^erro%-ui%-card%-") then
+    card.setting_changed(player, event.setting)
   elseif event.setting == "erro-ui-grouped-list" then
     panel.state(player).grouped = true
     panel.sync(player)
@@ -322,6 +322,7 @@ script.on_event("erro-ui-toggle", with_player(actions.toggle_grouped))
 
 script.on_event(defines.events.on_selected_entity_changed, with_player(card.selection_changed))
 script.on_nth_tick(config.card_refresh_ticks, card.refresh_all)
+script.on_nth_tick(config.card_delay_ticks, card.show_due)
 -- Missing if the mod was updated on disk while the game was running.
 if prototypes.custom_input["erro-ui-toggle-card"] then
   script.on_event("erro-ui-toggle-card", with_player(actions.toggle_card))

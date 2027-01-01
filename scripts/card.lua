@@ -1,13 +1,17 @@
--- The info card: a short summary of the entity under the cursor, in the bottom right corner.
+-- The info card: a short summary of the entity under the cursor, on the right edge of the screen.
+local config = require("scripts.config")
 local model = require("scripts.card_model")
 local options = require("scripts.options")
 
 local C = {}
 
 local FRAME = "erro_ui_card"
+-- Changes when an update adds lines, so that cards built before it are replaced.
+local LAYOUT = table.concat(model.line_names, " ")
 local WIDTH = 256 -- same as the vanilla right-hand column
 
 --- Fields: off (player hid the card with the hotkey), refs (GUI elements), cache (see model.describe), showing
+--- storage.card_due: player index -> tick at which a delayed card appears; nil when there are none
 local function state_of(player)
   storage.cards = storage.cards or {}
   local state = storage.cards[player.index]
@@ -24,12 +28,29 @@ local function add(parent, definition)
   return parent.add(definition)
 end
 
---- An invisible column the height of the screen holds the card, so it sits on the bottom edge
---- whatever its height. The minimap and the rest of the vanilla column grow down from the top.
+--- Where the game's pin list ends, before UI scale. Nil in remote view, where the surface list takes up an
+--- unknown amount of the column.
+local function below_pins(player)
+  if player.controller_type == defines.controllers.remote then return end
+  local sizes = config.right_column
+  local y = sizes.below_minimap + options.card_offset(player)
+  if player.minimap_enabled then y = y + sizes.minimap end
+  local pins = #player.get_pins()
+  if pins > 0 then y = y + sizes.pins_border + sizes.pin * math.min(pins, sizes.most_pins) end
+  return math.max(0, y)
+end
+
+--- An invisible column holds the card. It reaches from the top of the screen, or from below the pins, to the
+--- bottom edge, and the card sits at the end of it that matches the setting.
 local function place(player, refs)
   local scale, resolution = player.display_scale, player.display_resolution
-  refs.column.style.height = math.floor(resolution.height / scale)
-  refs.frame.location = { x = math.floor(resolution.width - WIDTH * scale), y = 0 }
+  local height = resolution.height / scale
+  local top = options.card_under_pins(player) and below_pins(player)
+  if top and height - top < config.right_column.least_room then top = nil end
+  refs.column.style.vertical_align = top and "top" or "bottom"
+  top = top or 0
+  refs.column.style.height = math.floor(height - top)
+  refs.frame.location = { x = math.floor(resolution.width - WIDTH * scale), y = math.floor(top * scale) }
 end
 
 local function build(player)
@@ -38,11 +59,10 @@ local function build(player)
   local frame = add(player.gui.screen, { type = "frame", name = FRAME, style = "invisible_frame" })
   local column = add(frame, { type = "flow", direction = "vertical" })
   column.style.width = WIDTH
-  column.style.vertical_align = "bottom"
   column.style.vertical_spacing = 0
 
   local header = add(column, { type = "frame", style = "tooltip_title_frame_light" })
-  local refs = { frame = frame, column = column, lines = {} }
+  local refs = { frame = frame, column = column, lines = {}, layout = LAYOUT }
   refs.title = add(header, { type = "label", style = "tooltip_heading_label" })
 
   local body = add(column, { type = "frame", style = "tooltip_panel_background", direction = "vertical" })
@@ -54,8 +74,15 @@ local function build(player)
     if name == "output" then label.style.font = "default-bold" end
     refs.lines[name] = label
   end
-  place(player, refs)
   return refs
+end
+
+--- Stops waiting to show a player's card.
+local function cancel_delay(player_index)
+  local due = storage.card_due
+  if not due then return end
+  due[player_index] = nil
+  if not next(due) then storage.card_due = nil end
 end
 
 local function hide(state)
@@ -67,7 +94,7 @@ end
 local function draw(player, state)
   local entity = player.selected
   if state.off or not options.card(player) or not (entity and entity.valid) then return hide(state) end
-  if not (state.refs and state.refs.frame.valid) then state.refs = build(player) end
+  if not (state.refs and state.refs.frame.valid and state.refs.layout == LAYOUT) then state.refs = build(player) end
   local refs = state.refs
   state.cache = state.cache or {}
   local title, lines = model.describe(entity, state.cache)
@@ -77,6 +104,8 @@ local function draw(player, state)
     label.visible = lines[name] ~= nil
     if lines[name] then label.caption = lines[name] end
   end
+  -- Pins can change without an event, so look again each time the card appears.
+  if not state.showing then place(player, refs) end
   refs.frame.visible = true
   state.showing = true
 end
@@ -85,7 +114,26 @@ end
 function C.selection_changed(player)
   local state = state_of(player)
   state.cache = nil
-  draw(player, state)
+  cancel_delay(player.index)
+  local delay = options.card_delay(player)
+  if delay == 0 or state.off or not player.selected or not options.card(player) then return draw(player, state) end
+  hide(state)
+  storage.card_due = storage.card_due or {}
+  storage.card_due[player.index] = game.tick + delay
+end
+
+--- Shows the delayed cards that are due. Nearly always has nothing to do.
+function C.show_due()
+  if not storage.card_due then return end
+  local ready = {}
+  for index, tick in pairs(storage.card_due) do
+    if game.tick >= tick then ready[#ready + 1] = index end
+  end
+  for _, index in ipairs(ready) do
+    cancel_delay(index)
+    local player = game.get_player(index)
+    if player and player.connected then draw(player, state_of(player)) end
+  end
 end
 
 --- Updates the numbers on every card that is showing.
@@ -98,11 +146,12 @@ function C.refresh_all()
   end
 end
 
---- The setting that turns the card on or off changed. Turning it on also undoes the hotkey.
-function C.setting_changed(player)
+--- One of the card's settings changed. Turning it on also undoes the hotkey.
+function C.setting_changed(player, name)
   local state = state_of(player)
-  state.off = nil
-  draw(player, state)
+  if name == "erro-ui-info-card" then state.off = nil end
+  hide(state)
+  C.selection_changed(player)
 end
 
 function C.toggle(player)
@@ -112,6 +161,7 @@ function C.toggle(player)
   end
   local state = state_of(player)
   state.off = not state.off or nil
+  cancel_delay(player.index)
   draw(player, state)
   player.create_local_flying_text({
     text = { state.off and "erro-ui.card-off" or "erro-ui.card-on" }, create_at_cursor = true,
@@ -126,6 +176,7 @@ end
 --- Discards the GUI; it is built again when next needed. Used after a mod update.
 function C.reset(player)
   local state = state_of(player)
+  cancel_delay(player.index)
   hide(state)
   state.refs = nil
   local frame = player.gui.screen[FRAME]
@@ -133,6 +184,7 @@ function C.reset(player)
 end
 
 function C.forget(player_index)
+  cancel_delay(player_index)
   if storage.cards then storage.cards[player_index] = nil end
 end
 

@@ -1,6 +1,6 @@
 {
   "name": "erro-ui",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "title": "ErroUI",
   "author": "erronius",
   "description": "Replaces the remote view surface list with a searchable, collapsible list grouped by planet or by type, adds a short info card for whatever you point at, trims planet tooltips to what is unusual about each planet, and adds a planet report.",

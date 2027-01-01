@@ -149,8 +149,9 @@ local function item_tag(name, quality)
   return "[item=" .. name .. "]"
 end
 
---- Icons and counts of everything in some inventories or belt lanes, most first.
-local function items_text(holders)
+--- Icons and counts of everything in some inventories or belt lanes, most first. With order, a map of item
+--- name to position, it is sorted by that instead and nothing is left out.
+local function items_text(holders, order)
   local items, by_key = {}, {}
   for _, holder in ipairs(holders) do
     for _, item in pairs(holder.get_contents()) do
@@ -165,16 +166,21 @@ local function items_text(holders)
   end
   if #items == 0 then return { "erro-ui.card-empty" } end
   table.sort(items, function(a, b)
+    if order then
+      local first, second = order[a.name] or math.huge, order[b.name] or math.huge
+      if first ~= second then return first < second end
+    end
     if a.count ~= b.count then return a.count > b.count end
     if a.name ~= b.name then return a.name < b.name end
     return a.quality < b.quality
   end)
   local parts = {}
-  for i = 1, math.min(MAX_ITEMS, #items) do
+  local shown = order and #items or math.min(MAX_ITEMS, #items)
+  for i = 1, shown do
     parts[i] = item_tag(items[i].name, items[i].quality) .. " " .. number(items[i].count)
   end
   local text = table.concat(parts, "  ")
-  if #items > MAX_ITEMS then return { "", text, "  ", { "erro-ui.card-more", #items - MAX_ITEMS } } end
+  if #items > shown then return { "", text, "  ", { "erro-ui.card-more", #items - shown } } end
   return text
 end
 
@@ -193,6 +199,178 @@ local function lanes_of(belt)
   return lanes
 end
 
+local vehicle_ammo = {
+  ["car"] = defines.inventory.car_ammo,
+  ["spider-vehicle"] = defines.inventory.spider_ammo,
+  ["artillery-wagon"] = defines.inventory.artillery_wagon_ammo,
+}
+local vehicles = {
+  ["car"] = true, ["spider-vehicle"] = true, ["locomotive"] = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true,
+  ["artillery-wagon"] = true,
+}
+
+--- Fuel in the tank or, once that is empty, how much is left of the piece being burned.
+local function fuel_text(burner)
+  local burning = burner.currently_burning
+  if burning and burner.inventory.is_empty() and burner.remaining_burning_fuel > 0 then
+    local fuel = prototypes.item[type(burning.name) == "string" and burning.name or burning.name.name]
+    return item_tag(fuel.name) .. " " .. percent(burner.remaining_burning_fuel / fuel.fuel_value)
+  end
+  return items_text({ burner.inventory })
+end
+
+--- The fuel being burned or next in line, with how much it multiplies acceleration and top speed.
+local function fuel_effects(burner)
+  if not burner then return nil, 1, 1 end
+  local fuel, quality
+  local burning = burner.currently_burning
+  if burning then
+    fuel, quality = burning.name, burning.quality
+  else
+    local item = burner.inventory.get_contents()[1]
+    if not item then return nil, 1, 1 end
+    fuel, quality = item.name, item.quality
+  end
+  if type(fuel) == "string" then fuel = prototypes.item[fuel] end
+  if type(quality) == "string" then quality = prototypes.quality[quality] end
+  local level = quality and quality.level or 0
+  return fuel, fuel.fuel_acceleration_multiplier + level * fuel.fuel_acceleration_multiplier_quality_bonus,
+    fuel.fuel_top_speed_multiplier + level * fuel.fuel_top_speed_multiplier_quality_bonus
+end
+
+-- The game does not tell mods how vehicles accelerate, so these two repeat its physics, as measured in game.
+-- Both return the top speed in tiles per tick, and a function giving the ticks needed to reach a speed from
+-- standing still at full throttle.
+
+--- Cars gain a fixed amount of energy per tick and lose a fraction of their speed to the ground under them.
+local function car_physics(entity, prototype)
+  local _, acceleration, top_speed = fuel_effects(entity.burner)
+  local energy = (prototype.consumption or 0) * entity.consumption_modifier * (prototype.effectivity or 1)
+    * entity.effectivity_modifier * acceleration * top_speed ^ 2
+  local gain = 2 * energy / prototype.weight / 3600 -- in speed squared
+  local ground = entity.surface.get_tile(entity.position).prototype.vehicle_friction_modifier
+  local friction = prototype.friction_force * entity.friction_modifier
+    * (1 + (ground - 1) * (prototype.terrain_friction_modifier or 1))
+  if gain <= 0 or friction <= 0 or friction >= 1 then return end
+  local kept = (1 - friction) ^ 2
+  local limit = gain * kept / (1 - kept)
+  return math.sqrt(limit), function(speed) return math.log(1 - speed ^ 2 / limit) / math.log(kept) end
+end
+
+--- Trains gain a fixed amount of speed per tick, and lose some to friction and to drag on the leading vehicle.
+local function train_physics(train)
+  local backward = train.speed < 0
+  local movers = train.locomotives[backward and "back_movers" or "front_movers"]
+  local leader = backward and train.back_stock or train.front_stock
+  if not (movers[1] and leader) then return end
+  local power, friction, weight = 0, 0, train.weight
+  for _, locomotive in pairs(movers) do
+    local _, acceleration = fuel_effects(locomotive.burner)
+    power = power + (locomotive.prototype.get_max_energy_usage(locomotive.quality) or 0) / 1000 * acceleration
+  end
+  for _, carriage in pairs(train.carriages) do friction = friction + (carriage.prototype.friction_force or 0) end
+  local gain = (power - friction) / weight
+  if gain <= 0 then return end
+  local cap = backward and train.max_backward_speed or train.max_forward_speed
+  local drag = (leader.prototype.air_resistance or 0) * 1000 / weight
+  if drag <= 0 or drag >= 1 then return cap, function(speed) return speed / gain end end
+  local limit = gain / drag
+  return math.min(cap, limit), function(speed) return math.log(1 - speed / limit) / math.log(1 - drag) end
+end
+
+-- From tiles (metres) per tick to km/h.
+local KMH = 60 * 3.6
+
+--- Current and top speed, and the time to reach 100 km/h, or less for slow vehicles.
+local function speed_line(entity, prototype)
+  -- Negative in reverse.
+  local speed = string.format("%.0f", math.abs(entity.speed or 0) * KMH)
+  local top, ticks_to
+  if entity.type == "car" then
+    top, ticks_to = car_physics(entity, prototype)
+  elseif entity.train then
+    top, ticks_to = train_physics(entity.train)
+  end
+  if not top then
+    -- Exoskeletons only speed up spider vehicles.
+    local bonus = entity.type == "spider-vehicle" and entity.grid and entity.grid.movement_bonus or 0
+    return { "", { "erro-ui.card-vehicle-speed", speed }, in_brackets(bonus) }
+  end
+  local line = { "", { "erro-ui.card-vehicle-speed", speed .. " / " .. string.format("%.0f", top * KMH) } }
+  for _, target in ipairs({ 100, 50, 25 }) do
+    if top * KMH > target * 1.1 then
+      line[3] = "\n"
+      line[4] = { "erro-ui.card-acceleration", target, string.format("%.1f", ticks_to(target / KMH) / 60) }
+      break
+    end
+  end
+  return line
+end
+
+--- What the engine burns at full throttle, and how long the fuel on board lasts at that rate.
+local function consumption_line(entity, prototype)
+  local burner = entity.burner
+  local usage = prototype.get_max_energy_usage(entity.quality) or 0
+  if entity.type == "car" then usage = usage * entity.consumption_modifier end
+  if prototype.burner_prototype then usage = usage / prototype.burner_prototype.effectivity end
+  if usage <= 0 then return end
+  local line = { "", { "description.energy-consumption" }, " ", number(usage * 60) .. "W" }
+  local fuel = fuel_effects(burner)
+  if fuel and fuel.fuel_value > 0 then
+    line[#line + 1] = " · " .. item_tag(fuel.name) .. " "
+    line[#line + 1] = { "erro-ui.card-per-minute", number(usage * 3600 / fuel.fuel_value) }
+  end
+  local energy = burner.remaining_burning_fuel + burner.heat
+  for _, item in pairs(burner.inventory.get_contents()) do
+    energy = energy + item.count * prototypes.item[item.name].fuel_value
+  end
+  if energy > 0 then
+    line[#line + 1] = "\n"
+    line[#line + 1] = { "erro-ui.card-fuel-lasts", number(energy / usage / 3600) }
+  end
+  return line
+end
+
+--- Everything carried by the wagons of a train.
+local function train_contents(train)
+  local inventories, fluids = {}, {}
+  for _, carriage in pairs(train.carriages) do
+    if carriage.type == "cargo-wagon" then
+      inventories[#inventories + 1] = carriage.get_inventory(defines.inventory.cargo_wagon)
+    end
+  end
+  for name, amount in pairs(train.get_fluid_contents()) do
+    fluids[#fluids + 1] = "[fluid=" .. name .. "] " .. number(amount)
+  end
+  local has_fluid_wagons = #train.fluid_wagons > 0
+  if not (inventories[1] or has_fluid_wagons) then return end
+  local text = { "" }
+  if inventories[1] then text = { "", { "description.cargo-contents" }, "\n", items_text(inventories) } end
+  if has_fluid_wagons then
+    if inventories[1] then text[#text + 1] = "\n" end
+    text[#text + 1] = { "", { "description.fluid-contents" }, "\n",
+      fluids[1] and table.concat(fluids, "  ") or { "erro-ui.card-empty" } }
+  end
+  return text
+end
+
+--- Speed, and shields, ammo and fuel for vehicles that have them.
+local function add_vehicle_lines(entity, prototype, lines)
+  lines.math = speed_line(entity, prototype)
+  local grid = entity.grid
+  if grid and grid.max_shield > 0 then
+    lines.shield = { "", { "description.shields" }, " ", number(grid.shield), " / ", number(grid.max_shield) }
+  end
+  local ammo = vehicle_ammo[entity.type] and entity.get_inventory(vehicle_ammo[entity.type])
+  if ammo and #ammo > 0 then lines.ammo = { "", { "gui.ammo" }, " ", items_text({ ammo }) } end
+  local burner = entity.burner
+  if burner and #burner.inventory > 0 then
+    lines.fuel = { "", { "gui.fuel" }, " ", fuel_text(burner) }
+    lines.detail = consumption_line(entity, prototype)
+  end
+  if entity.type == "locomotive" then lines.contents = train_contents(entity.train) end
+end
+
 local function fluids_text(entity)
   local parts = {}
   for i = 1, entity.fluids_count do
@@ -203,6 +381,74 @@ local function fluids_text(entity)
     end
   end
   return #parts > 0 and table.concat(parts, "  ") or { "erro-ui.card-empty" }
+end
+
+-- ─── Circuits ────────────────────────────────────────────────────────────────
+
+-- Signal types whose rich text tag is not named after them.
+local signal_tags = { ["virtual"] = "virtual-signal=", ["asteroid-chunk"] = "img=asteroid-chunk/" }
+
+local function signal_tag(signal)
+  local quality = type(signal.quality) == "table" and signal.quality.name or signal.quality
+  local kind = signal.type or "item"
+  if kind == "item" then return item_tag(signal.name, quality) end
+  local tag = "[" .. (signal_tags[kind] or kind .. "=") .. signal.name .. "]"
+  if quality and quality ~= "normal" then tag = tag .. "[quality=" .. quality .. "]" end
+  return tag
+end
+
+--- Exact up to five digits, as small differences matter in circuits.
+local function signal_value(value)
+  if math.abs(value) < 1e5 then return string.format("%.0f", value) end
+  return (value < 0 and "-" or "") .. number(math.abs(value))
+end
+
+--- Icons and values, highest first. signals is an array of { signal = SignalID, count = number }.
+local function signals_text(signals)
+  if not (signals and signals[1]) then return { "erro-ui.card-no-signals" } end
+  local sorted = {}
+  for i, entry in ipairs(signals) do sorted[i] = { tag = signal_tag(entry.signal), count = entry.count } end
+  table.sort(sorted, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    return a.tag < b.tag
+  end)
+  local parts = {}
+  for i = 1, math.min(MAX_ITEMS, #sorted) do parts[i] = sorted[i].tag .. " " .. signal_value(sorted[i].count) end
+  local text = table.concat(parts, "  ")
+  if #sorted > MAX_ITEMS then return { "", text, "  ", { "erro-ui.card-more", #sorted - MAX_ITEMS } } end
+  return text
+end
+
+--- What a constant combinator sends: its active sections added up.
+local function constant_signals(behavior)
+  local signals, by_tag = {}, {}
+  if not behavior.enabled then return signals end
+  for _, section in pairs(behavior.sections) do
+    for _, filter in pairs(section.active and section.filters or {}) do
+      if filter.value and filter.value.name then
+        local tag = signal_tag(filter.value)
+        if not by_tag[tag] then
+          by_tag[tag] = { signal = filter.value, count = 0 }
+          signals[#signals + 1] = by_tag[tag]
+        end
+        by_tag[tag].count = by_tag[tag].count + math.floor((filter.min or 0) * section.multiplier)
+      end
+    end
+  end
+  return signals
+end
+
+--- Signals coming in on each connected wire.
+local function inputs_text(entity)
+  local text
+  for _, color in ipairs({ "red", "green" }) do
+    local network = entity.get_circuit_network(defines.wire_connector_id["combinator_input_" .. color])
+    if network then
+      local line = { "erro-ui.card-input-" .. color, signals_text(network.signals) }
+      text = text and { "", text, "\n", line } or line
+    end
+  end
+  return text
 end
 
 -- ─── Effects ─────────────────────────────────────────────────────────────────
@@ -439,6 +685,33 @@ end
 main["assembling-machine"] = crafting
 main["furnace"] = crafting
 
+--- Research speed, and the science packs inside in the lab's own order so that they stay put as they are used.
+main["lab"] = function(entity, prototype, _, lines)
+  local speed = prototype.get_researching_speed(entity.quality) or 0
+  lines.math = { "", { "description.research-speed" }, " ", number(speed * (1 + entity.speed_bonus)),
+    in_brackets(entity.speed_bonus) }
+  lines.bonus = bonus_line(nil, entity.productivity_bonus, (entity.effects or {}).quality)
+  local order = {}
+  for i, name in pairs(prototype.lab_inputs) do order[name] = i end
+  lines.contents = items_text({
+    entity.get_inventory(defines.inventory.lab_input), entity.get_inventory(defines.inventory.lab_trash),
+  }, order)
+end
+
+local function combinator(entity, _, _, lines)
+  lines.input = inputs_text(entity)
+  local behavior = entity.get_control_behavior()
+  lines.output = { "erro-ui.card-output-signals", signals_text(behavior and behavior.signals_last_tick) }
+end
+main["arithmetic-combinator"] = combinator
+main["decider-combinator"] = combinator
+main["selector-combinator"] = combinator
+
+main["constant-combinator"] = function(entity, _, _, lines)
+  local behavior = entity.get_control_behavior()
+  lines.output = { "erro-ui.card-output-signals", signals_text(behavior and constant_signals(behavior)) }
+end
+
 main["accumulator"] = function(entity, prototype, cache, lines)
   show_grid(entity, prototype, cache, lines)
   lines.output = { "erro-ui.card-charge", percent(entity.energy / entity.electric_buffer_size) }
@@ -453,7 +726,8 @@ main["resource"] = function(entity, prototype, _, lines)
 end
 
 -- Top to bottom.
-M.line_names = { "status", "power", "health", "output", "math", "detail", "contents", "beacons", "bonus", "extra" }
+M.line_names = { "status", "power", "health", "shield", "ammo", "fuel", "input", "output", "math", "detail", "contents", "beacons",
+  "bonus", "extra" }
 
 --- cache is an empty table that lives as long as the entity stays selected.
 function M.describe(entity, cache)
@@ -466,6 +740,9 @@ function M.describe(entity, cache)
   end
   local ghost = entity.type == "entity-ghost" or entity.type == "tile-ghost"
   local title = { "", ghost and entity.ghost_localised_name or entity.localised_name }
+  if entity.type == "spider-vehicle" and (entity.entity_label or "") ~= "" then
+    title = { "", entity.entity_label, " (", entity.localised_name, ")" }
+  end
   if quality and quality.level > 0 then title[#title + 1] = " [quality=" .. quality.name .. "]" end
 
   local lines = {}
@@ -478,6 +755,7 @@ function M.describe(entity, cache)
   lines.power = power_line(entity, prototype)
   lines.health = health_line(entity)
   lines.extra = extra_line(entity)
+  if vehicles[entity.type] then add_vehicle_lines(entity, prototype, lines) end
   if beacon_receivers[entity.type] then lines.beacons = beacons_line(entity) end
   local inventory = item_inventories[entity.type] and entity.get_inventory(item_inventories[entity.type])
   if inventory then

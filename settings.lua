@@ -21,6 +21,33 @@ data:extend({
     order = "b",
   },
   {
+    type = "string-setting",
+    name = "erro-ui-card-position",
+    setting_type = "runtime-per-user",
+    default_value = "bottom-right",
+    allowed_values = { "bottom-right", "under-pins" },
+    order = "ab",
+  },
+  {
+    -- Mods cannot see where the game's own panels end, so the position under the pins is an estimate.
+    type = "int-setting",
+    name = "erro-ui-card-offset",
+    setting_type = "runtime-per-user",
+    default_value = 0,
+    minimum_value = -500,
+    maximum_value = 500,
+    order = "ac",
+  },
+  {
+    type = "double-setting",
+    name = "erro-ui-card-delay",
+    setting_type = "runtime-per-user",
+    default_value = 0,
+    minimum_value = 0,
+    maximum_value = 10,
+    order = "ad",
+  },
+  {
     type = "bool-setting",
     name = "erro-ui-ship-base-packs",
     setting_type = "runtime-per-user",
