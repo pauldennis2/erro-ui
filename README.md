@@ -36,6 +36,7 @@ A compact alternative to the vanilla entity tooltip, shown in the bottom right c
 - **Containers and vehicles:** slots used, and contents with the most first
 - **Vehicles:** current and top speed, acceleration, fuel consumption and how long the fuel lasts, and shields and ammo for those that have them
 - **Locomotives:** everything the train is carrying
+- **Anything holding science packs:** what the packs are worth, counting better quality for more, in total and for each kind. It uses the game's real values, so changes by other mods are included. It is left out when every pack is worth 1, as it would only repeat the item counts. Partly used packs in labs count as full.
 - **Spidertrons:** their name, if you gave them one
 - **Tanks, pipes and pumps:** which fluid is inside, and how much
 - **Belts:** status, speed and contents

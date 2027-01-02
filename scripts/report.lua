@@ -3,6 +3,7 @@
 -- Knows nothing about the GUI.
 local config = require("scripts.config")
 local model = require("scripts.model")
+local science_packs = require("scripts.science")
 
 local M = {}
 
@@ -22,17 +23,6 @@ local building_rocket = {
 }
 
 -- ─── Prototype lookups, built on first use ───────────────────────────────────
-
-local science_packs
-local function is_science_pack(name)
-  if not science_packs then
-    science_packs = {}
-    for _, lab in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "lab" } })) do
-      for _, input in pairs(lab.lab_inputs or {}) do science_packs[input] = true end
-    end
-  end
-  return science_packs[name]
-end
 
 local lab_packs = {}
 --- The science packs a kind of lab takes.
@@ -61,7 +51,7 @@ local function packs_used_by(recipe)
   if not packs then
     packs = {}
     for _, ingredient in pairs(recipe.ingredients) do
-      local used = ingredient.type == "item" and is_science_pack(ingredient.name)
+      local used = ingredient.type == "item" and science_packs.position(ingredient.name)
       for _, product in pairs(recipe.products) do
         if product.name == ingredient.name then used = false end
       end
@@ -80,7 +70,7 @@ local function pack_made_by(recipe)
   if pack == nil then
     pack = false
     for _, product in pairs(recipe.products) do
-      if product.type == "item" and is_science_pack(product.name) then pack = product.name end
+      if product.type == "item" and science_packs.position(product.name) then pack = product.name end
     end
     for _, ingredient in pairs(recipe.ingredients) do
       if ingredient.name == pack then pack = false end
@@ -271,7 +261,7 @@ local function scan_surface(player, surface, planet)
     end
   end
   for name, count in pairs(items) do
-    if is_science_pack(name) then planet.stock[name] = (planet.stock[name] or 0) + count end
+    if science_packs.position(name) then planet.stock[name] = (planet.stock[name] or 0) + count end
   end
 
   local production = force.get_item_production_statistics(surface)

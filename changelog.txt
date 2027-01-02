@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.8.0
+Date: 2027-01-01
+  Features:
+    - Info card: containers, vehicles, trains and labs show what the science packs inside are worth, taking
+      their quality into account.
+---------------------------------------------------------------------------------------------------
 Version: 0.7.1
 Date: 2026-12-31
   Features:

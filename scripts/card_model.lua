@@ -1,5 +1,7 @@
 -- Works out what the info card says about an entity. Blocks are chosen by what an entity can do, not by
 -- its name, so modded entities work too. Only the "main numbers" at the bottom depend on the entity type.
+local science = require("scripts.science")
+
 local M = {}
 
 local GREEN, YELLOW, RED = "status_working", "status_yellow", "status_not_working"
@@ -149,9 +151,8 @@ local function item_tag(name, quality)
   return "[item=" .. name .. "]"
 end
 
---- Icons and counts of everything in some inventories or belt lanes, most first. With order, a map of item
---- name to position, it is sorted by that instead and nothing is left out.
-local function items_text(holders, order)
+--- Everything in some inventories or belt lanes, as an array of { name, quality, count }.
+local function items_in(holders)
   local items, by_key = {}, {}
   for _, holder in ipairs(holders) do
     for _, item in pairs(holder.get_contents()) do
@@ -164,6 +165,12 @@ local function items_text(holders, order)
       end
     end
   end
+  return items
+end
+
+--- Icons and counts of the result of items_in, most first. With order, a map of item name to position, it is
+--- sorted by that instead and nothing is left out.
+local function list_text(items, order)
   if #items == 0 then return { "erro-ui.card-empty" } end
   table.sort(items, function(a, b)
     if order then
@@ -184,13 +191,43 @@ local function items_text(holders, order)
   return text
 end
 
---- Slots in use, then what is in them.
-local function container_text(inventory)
+local function items_text(holders)
+  return list_text(items_in(holders))
+end
+
+--- What the science packs among some items are worth together, counting better quality for more, then each kind
+--- of pack. Nil without packs, or if every pack is worth 1 and this would only repeat the item counts.
+local function science_line(items)
+  local total, worth, names, all_ones = 0, {}, {}, true
+  for _, item in pairs(items) do
+    local name = item.name
+    if science.position(name) then
+      if not worth[name] then
+        worth[name] = 0
+        names[#names + 1] = name
+      end
+      local each = science.value(name, item.quality)
+      if math.abs(each - 1) > 1e-6 then all_ones = false end
+      worth[name] = worth[name] + item.count * each
+      total = total + item.count * each
+    end
+  end
+  if all_ones then return end
+  table.sort(names, function(a, b) return science.position(a) < science.position(b) end)
+  local parts = {}
+  for i, name in ipairs(names) do parts[i] = item_tag(name) .. " " .. number(worth[name]) end
+  local packs = table.concat(parts, "  ")
+  if #names == 1 then return { "erro-ui.card-science", packs } end
+  return { "", { "erro-ui.card-science", number(total) }, "\n", packs }
+end
+
+--- Slots in use, then what is in them. items is the result of items_in for the inventory.
+local function container_text(inventory, items)
   local size = #inventory
   local used = size - inventory.count_empty_stacks(true, true)
   local slots = { "erro-ui.card-slots", used, size }
   if used == 0 then return slots end
-  return { "", slots, "\n", items_text({ inventory }) }
+  return { "", slots, "\n", list_text(items) }
 end
 
 local function lanes_of(belt)
@@ -331,7 +368,7 @@ local function consumption_line(entity, prototype)
   return line
 end
 
---- Everything carried by the wagons of a train.
+--- Everything carried by the wagons of a train, and what its science packs are worth.
 local function train_contents(train)
   local inventories, fluids = {}, {}
   for _, carriage in pairs(train.carriages) do
@@ -344,14 +381,14 @@ local function train_contents(train)
   end
   local has_fluid_wagons = #train.fluid_wagons > 0
   if not (inventories[1] or has_fluid_wagons) then return end
-  local text = { "" }
-  if inventories[1] then text = { "", { "description.cargo-contents" }, "\n", items_text(inventories) } end
+  local text, items = { "" }, items_in(inventories)
+  if inventories[1] then text = { "", { "description.cargo-contents" }, "\n", list_text(items) } end
   if has_fluid_wagons then
     if inventories[1] then text[#text + 1] = "\n" end
     text[#text + 1] = { "", { "description.fluid-contents" }, "\n",
       fluids[1] and table.concat(fluids, "  ") or { "erro-ui.card-empty" } }
   end
-  return text
+  return text, science_line(items)
 end
 
 --- Speed, and shields, ammo and fuel for vehicles that have them.
@@ -368,7 +405,7 @@ local function add_vehicle_lines(entity, prototype, lines)
     lines.fuel = { "", { "gui.fuel" }, " ", fuel_text(burner) }
     lines.detail = consumption_line(entity, prototype)
   end
-  if entity.type == "locomotive" then lines.contents = train_contents(entity.train) end
+  if entity.type == "locomotive" then lines.contents, lines.science = train_contents(entity.train) end
 end
 
 local function fluids_text(entity)
@@ -693,9 +730,11 @@ main["lab"] = function(entity, prototype, _, lines)
   lines.bonus = bonus_line(nil, entity.productivity_bonus, (entity.effects or {}).quality)
   local order = {}
   for i, name in pairs(prototype.lab_inputs) do order[name] = i end
-  lines.contents = items_text({
+  local items = items_in({
     entity.get_inventory(defines.inventory.lab_input), entity.get_inventory(defines.inventory.lab_trash),
-  }, order)
+  })
+  lines.contents = list_text(items, order)
+  lines.science = science_line(items)
 end
 
 local function combinator(entity, _, _, lines)
@@ -726,8 +765,8 @@ main["resource"] = function(entity, prototype, _, lines)
 end
 
 -- Top to bottom.
-M.line_names = { "status", "power", "health", "shield", "ammo", "fuel", "input", "output", "math", "detail", "contents", "beacons",
-  "bonus", "extra" }
+M.line_names = { "status", "power", "health", "shield", "ammo", "fuel", "input", "output", "math", "detail", "contents", "science",
+  "beacons", "bonus", "extra" }
 
 --- cache is an empty table that lives as long as the entity stays selected.
 function M.describe(entity, cache)
@@ -759,7 +798,9 @@ function M.describe(entity, cache)
   if beacon_receivers[entity.type] then lines.beacons = beacons_line(entity) end
   local inventory = item_inventories[entity.type] and entity.get_inventory(item_inventories[entity.type])
   if inventory then
-    lines.contents = container_text(inventory)
+    local items = items_in({ inventory })
+    lines.contents = container_text(inventory, items)
+    lines.science = science_line(items)
   elseif belts[entity.type] then
     -- Speed is in tiles per tick, and each of the two lanes holds four items per tile.
     lines.math = { "", { "description.belt-speed" }, " ", number(prototype.belt_speed * 60 * 8) .. "/s" }
